@@ -18,20 +18,38 @@ type Props = NativeStackScreenProps<RootStackParamList, 'IniciarSesion'>;
 type Errors = { email?: string; password?: string };
 
 /**
- * 03 Iniciar sesión (CK-01). Solo correo y contraseña: las cuentas del
- * personal las crea el administrador, por eso no hay "Crear cuenta" ni Google.
+ * 03 Iniciar sesión (CK-01). Correo y contraseña, o Google. Las cuentas del
+ * personal las crea el administrador, por eso no hay "Crear cuenta" y Google
+ * solo deja entrar a cuentas que ya son de personal.
  */
 export default function SignInScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { signIn } = useSession();
+  const { signIn, signInWithGoogle } = useSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const continueWithGoogle = async () => {
+    if (loading || googleLoading) {
+      return;
+    }
+    setServerError(undefined);
+    setGoogleLoading(true);
+    const result = await signInWithGoogle();
+    if (!result.ok) {
+      setGoogleLoading(false);
+      if (!result.cancelled) {
+        setServerError(result.message);
+      }
+    }
+    // Si entra, la navegación cambia sola a Inicio.
+  };
 
   const submit = async () => {
-    if (loading) {
+    if (loading || googleLoading) {
       return;
     }
     const next: Errors = {};
@@ -121,7 +139,26 @@ export default function SignInScreen({ navigation }: Props) {
 
         {serverError ? <FormAlert message={serverError} /> : null}
 
-        <AuthButton label="Iniciar sesión" onPress={submit} loading={loading} />
+        <AuthButton
+          label="Iniciar sesión"
+          onPress={submit}
+          loading={loading}
+          disabled={googleLoading}
+        />
+
+        <View style={styles.divider}>
+          <View style={styles.line} />
+          <Text style={styles.dividerText}>O continúa con</Text>
+          <View style={styles.line} />
+        </View>
+
+        <AuthButton
+          label="Continuar con Google"
+          variant="outline"
+          onPress={continueWithGoogle}
+          loading={googleLoading}
+          disabled={loading}
+        />
 
         <Text style={styles.help}>
           ¿No tienes acceso? Pide al administrador del evento que te asigne.
@@ -155,6 +192,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: colors.link,
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  line: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.divider,
+  },
+  dividerText: {
+    ...typography.meta,
+    fontSize: 13,
+    color: colors.textSecondary,
   },
   help: {
     ...typography.body,

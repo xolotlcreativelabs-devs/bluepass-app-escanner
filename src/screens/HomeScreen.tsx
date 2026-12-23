@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +11,7 @@ import {
 } from 'react-native';
 import { IdCard } from 'lucide-react-native';
 
+import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
 import ActiveEventCard from '../components/events/ActiveEventCard';
 import UpcomingEventCard from '../components/events/UpcomingEventCard';
@@ -34,10 +37,31 @@ function upcomingLabels(event: AssignedEvent) {
 /** 05 Inicio: turno del personal y eventos asignados (CK-02). */
 export default function HomeScreen({ navigation }: Props) {
   const { user, signOut } = useSession();
-  const { events, activeEvent, selectEvent, online } = useScanner();
+  const {
+    events,
+    eventsStatus,
+    eventsError,
+    reloadEvents,
+    refreshCounts,
+    activeEvent,
+    selectEvent,
+    online,
+  } = useScanner();
+  const [refreshing, setRefreshing] = useState(false);
 
   const sorted = [...events].sort((a, b) => a.startsAt - b.startsAt);
-  const gate = activeEvent?.gate ?? 'Sin puerta asignada';
+  const statusLabel = activeEvent?.gate
+    ? `Personal autorizado • ${activeEvent.gate}`
+    : 'Personal autorizado';
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await reloadEvents();
+    if (activeEvent) {
+      await refreshCounts(activeEvent.id);
+    }
+    setRefreshing(false);
+  };
 
   const scan = (event: AssignedEvent) => {
     selectEvent(event.id);
@@ -47,7 +71,9 @@ export default function HomeScreen({ navigation }: Props) {
   const showUpcoming = (event: AssignedEvent) =>
     Alert.alert(
       event.name,
-      `Tu acceso será en ${event.gate}. El escáner se habilita el día del evento.`,
+      event.gate
+        ? `Tu acceso será en ${event.gate}. El escáner se habilita el día del evento.`
+        : 'El escáner se habilita el día del evento.',
     );
 
   const openAccount = () =>
@@ -60,7 +86,16 @@ export default function HomeScreen({ navigation }: Props) {
     <View style={styles.screen}>
       <AppHeader title="Inicio" />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            colors={[colors.primary]}
+          />
+        }
+      >
         <View style={styles.shift}>
           <View style={styles.shiftTop}>
             <View style={styles.shiftTexts}>
@@ -83,7 +118,7 @@ export default function HomeScreen({ navigation }: Props) {
           <View style={styles.status}>
             <View style={styles.statusDot} />
             <Text style={styles.statusText} numberOfLines={1}>
-              Personal autorizado • {gate}
+              {statusLabel}
             </Text>
             <Text style={[styles.online, !online && styles.offline]}>
               {online ? 'Online' : 'Sin conexión'}
@@ -100,7 +135,24 @@ export default function HomeScreen({ navigation }: Props) {
           </Text>
         </View>
 
-        {sorted.length === 0 ? (
+        {eventsStatus === 'loading' && !refreshing && events.length === 0 ? (
+          <View style={styles.state}>
+            <ActivityIndicator color={colors.primary} size="large" />
+            <Text style={styles.stateText}>Cargando tus eventos…</Text>
+          </View>
+        ) : eventsStatus === 'error' && events.length === 0 ? (
+          <View style={styles.state}>
+            <Text style={styles.stateText}>
+              {eventsError ?? 'No pudimos cargar tus eventos.'}
+            </Text>
+            <ActionButton
+              label="Reintentar"
+              variant="accent"
+              onPress={reloadEvents}
+              style={styles.stateButton}
+            />
+          </View>
+        ) : sorted.length === 0 ? (
           <Text style={styles.empty}>
             Todavía no tienes eventos asignados. Cuando el administrador te
             asigne uno, aparecerá aquí.
@@ -237,6 +289,22 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     paddingVertical: spacing.xxl,
+  },
+  state: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xxl,
+    paddingHorizontal: spacing.lg,
+  },
+  stateText: {
+    ...typography.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
+  stateButton: {
+    alignSelf: 'stretch',
   },
   version: {
     ...typography.label,

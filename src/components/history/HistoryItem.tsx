@@ -16,6 +16,8 @@ function displayName(record: ScanRecord) {
       return 'Código ajeno';
     case 'wrong_event':
       return record.holder ?? 'Otro evento';
+    case 'valid':
+      return record.holder ?? 'Boleto válido';
     default:
       return record.holder ?? 'Boleto';
   }
@@ -41,7 +43,7 @@ export default function HistoryItem({ record }: { record: ScanRecord }) {
           style={[styles.code, rejected && { color: style.color }]}
           numberOfLines={1}
         >
-          #{record.code}
+          {record.code ? `#${record.code}` : 'Sin boleto'}
         </Text>
         <Text style={styles.separator}>•</Text>
         <Text style={styles.name} numberOfLines={1}>
@@ -65,7 +67,7 @@ export default function HistoryItem({ record }: { record: ScanRecord }) {
             style={[styles.detailText, rejected && { color: style.color }]}
             numberOfLines={1}
           >
-            {detail ?? 'General'}
+            {detail ?? 'Ingreso registrado'}
           </Text>
         </View>
         <View style={styles.time}>

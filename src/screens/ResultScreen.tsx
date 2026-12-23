@@ -33,7 +33,12 @@ export default function ResultScreen({ navigation, route }: Props) {
   const Icon = style.icon;
   const event = events.find(item => item.id === record.eventId);
   const detail = outcomeDetail(record);
-  const hasTicket = Boolean(record.holder);
+  // Con el backend no llega el nombre del titular, solo el tipo y el ID.
+  const hasTicket = Boolean(record.holder || record.ticketType);
+  const message =
+    record.outcome === 'denied' && record.detail
+      ? record.detail
+      : style.message;
 
   const scanNext = () => navigation.navigate('Tabs', { screen: 'Escanear' });
 
@@ -41,7 +46,7 @@ export default function ResultScreen({ navigation, route }: Props) {
   const retry = async () => {
     setRetrying(true);
     try {
-      const next = await validate(record.code, 'camera');
+      const next = await validate(record.scannedValue ?? record.code, 'camera');
       vibrateFor(next.outcome);
       navigation.setParams({ record: next });
     } finally {
@@ -57,7 +62,7 @@ export default function ResultScreen({ navigation, route }: Props) {
         <View style={styles.meta}>
           <View style={styles.metaDot} />
           <Text style={styles.metaText} numberOfLines={1}>
-            {(event?.gate ?? 'Acceso').toUpperCase()} •{' '}
+            {(event?.gate ?? 'Control de acceso').toUpperCase()} •{' '}
             {record.staffName.toUpperCase()}
           </Text>
           <Text style={styles.metaTime}>
@@ -82,7 +87,7 @@ export default function ResultScreen({ navigation, route }: Props) {
           >
             {style.title}
           </Text>
-          <Text style={styles.message}>{style.message}</Text>
+          <Text style={styles.message}>{message}</Text>
 
           <View style={styles.details}>
             <Field label="EVENTO" value={event?.name ?? 'Evento'} />
@@ -100,18 +105,22 @@ export default function ResultScreen({ navigation, route }: Props) {
                   value={record.ticketType ?? 'General'}
                   color={colors.primary}
                 />
-                <View style={[styles.field, styles.split]}>
-                  <View style={styles.splitMain}>
-                    <Text style={styles.label}>TITULAR</Text>
-                    <Text style={styles.value}>{record.holder}</Text>
+                {record.holder ? (
+                  <View style={[styles.field, styles.split]}>
+                    <View style={styles.splitMain}>
+                      <Text style={styles.label}>TITULAR</Text>
+                      <Text style={styles.value}>{record.holder}</Text>
+                    </View>
+                    <View style={styles.splitSide}>
+                      <Text style={styles.label}>ID ENTRADA</Text>
+                      <Text style={styles.code} selectable>
+                        #{record.code}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.splitSide}>
-                    <Text style={styles.label}>ID ENTRADA</Text>
-                    <Text style={styles.code} selectable>
-                      #{record.code}
-                    </Text>
-                  </View>
-                </View>
+                ) : (
+                  <Field label="ID ENTRADA" value={`#${record.code}`} mono />
+                )}
               </>
             ) : (
               <Field label="CÓDIGO LEÍDO" value={record.code} mono />

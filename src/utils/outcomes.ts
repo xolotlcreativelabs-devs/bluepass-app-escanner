@@ -2,6 +2,7 @@ import {
   Ban,
   Check,
   CircleAlert,
+  ShieldX,
   TriangleAlert,
   WifiOff,
   X,
@@ -73,6 +74,15 @@ export const OUTCOME: Record<ScanOutcome, OutcomeStyle> = {
     background: colors.warningBackground,
     allowed: false,
   },
+  denied: {
+    title: 'Acceso denegado',
+    message: 'El servidor no autorizó este acceso. No permitas la entrada.',
+    badge: 'Rechazado',
+    icon: ShieldX,
+    color: colors.error,
+    background: colors.errorBackground,
+    allowed: false,
+  },
   offline: {
     title: 'Sin respuesta del servidor',
     message:
@@ -87,6 +97,9 @@ export const OUTCOME: Record<ScanOutcome, OutcomeStyle> = {
 
 /** Línea de detalle para los rechazos en el Historial y en Resultado. */
 export function outcomeDetail(record: ScanRecord): string | undefined {
+  if (record.detail) {
+    return record.detail;
+  }
   switch (record.outcome) {
     case 'used':
       return record.firstUsedAt
@@ -100,6 +113,8 @@ export function outcomeDetail(record: ScanRecord): string | undefined {
       return record.otherEventName
         ? `Es de ${record.otherEventName}`
         : 'Pertenece a otro evento';
+    case 'denied':
+      return 'Acceso no autorizado';
     case 'offline':
       return 'Sin conexión con el servidor';
     default:

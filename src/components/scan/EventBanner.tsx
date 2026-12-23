@@ -22,7 +22,9 @@ export default function EventBanner({ event, online }: Props) {
       />
       <View style={styles.texts}>
         <Text style={styles.overline} numberOfLines={1}>
-          CONTROL DE {event.gate.toUpperCase()}
+          {event.gate
+            ? `CONTROL DE ${event.gate.toUpperCase()}`
+            : 'CONTROL DE ACCESO'}
         </Text>
         <Text style={styles.name} numberOfLines={1}>
           {event.name}

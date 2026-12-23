@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ChevronDown,
   History,
@@ -22,8 +31,38 @@ const PAGE = 5;
 
 /** 08 Historial de accesos y conteo del evento activo (CK-06). */
 export default function HistoryScreen({ navigation }: Props) {
-  const { activeEvent, historyFor, statsFor } = useScanner();
+  const {
+    remote,
+    activeEvent,
+    historyFor,
+    historyInfo,
+    loadHistory,
+    loadMoreHistory,
+    statsFor,
+    refreshCounts,
+  } = useScanner();
   const [visible, setVisible] = useState(PAGE);
+  const [refreshing, setRefreshing] = useState(false);
+  const activeId = activeEvent?.id;
+
+  // Al abrir el historial se piden el conteo y los escaneos más recientes.
+  useFocusEffect(
+    useCallback(() => {
+      if (activeId) {
+        refreshCounts(activeId);
+        loadHistory(activeId);
+      }
+    }, [activeId, refreshCounts, loadHistory]),
+  );
+
+  const refresh = async () => {
+    if (!activeId) {
+      return;
+    }
+    setRefreshing(true);
+    await Promise.all([refreshCounts(activeId), loadHistory(activeId)]);
+    setRefreshing(false);
+  };
 
   if (!activeEvent) {
     return (
@@ -37,15 +76,35 @@ export default function HistoryScreen({ navigation }: Props) {
   }
 
   const history = historyFor(activeEvent.id);
+  const info = historyInfo(activeEvent.id);
   const stats = statsFor(activeEvent.id);
-  const progress = stats.sold > 0 ? stats.used / stats.sold : 0;
-  const shown = history.slice(0, visible);
+  const progress =
+    stats.sold && stats.used !== null
+      ? Math.min(1, stats.used / stats.sold)
+      : 0;
+  // Con el backend se muestra todo lo cargado y "Cargar accesos anteriores"
+  // pide la siguiente página; con datos de ejemplo se muestra de 5 en 5.
+  const shown = remote ? history : history.slice(0, visible);
+  const canLoadMore = remote ? info.hasMore : history.length > visible;
+  const firstLoad =
+    remote &&
+    history.length === 0 &&
+    (info.status === 'loading' || info.status === 'idle');
 
   return (
     <View style={styles.screen}>
       <AppHeader title="Historial de accesos" />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            colors={[colors.primary]}
+          />
+        }
+      >
         <View style={styles.summary}>
           <View style={styles.summaryTop}>
             <View style={styles.activeDot} />
@@ -59,7 +118,9 @@ export default function HistoryScreen({ navigation }: Props) {
             {activeEvent.name}
           </Text>
           <View style={styles.countRow}>
-            <Text style={styles.count}>{formatCount(stats.used)}</Text>
+            <Text style={styles.count}>
+              {stats.used === null ? '—' : formatCount(stats.used)}
+            </Text>
             <Text style={styles.countLabel}>accesos registrados</Text>
           </View>
           <View
@@ -86,14 +147,33 @@ export default function HistoryScreen({ navigation }: Props) {
         <View style={styles.listHeader}>
           <History size={20} color={colors.primary} strokeWidth={2.25} />
           <Text style={styles.listTitle}>Últimos boletos escaneados</Text>
-          <View style={styles.gate}>
-            <Text style={styles.gateText} numberOfLines={1}>
-              {activeEvent.gate}
-            </Text>
-          </View>
+          {activeEvent.gate ? (
+            <View style={styles.gate}>
+              <Text style={styles.gateText} numberOfLines={1}>
+                {activeEvent.gate}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        {shown.length === 0 ? (
+        {firstLoad ? (
+          <ActivityIndicator
+            color={colors.primary}
+            size="large"
+            style={styles.loading}
+          />
+        ) : info.status === 'error' && history.length === 0 ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.emptyList}>
+              {info.error ?? 'No pudimos cargar el historial.'}
+            </Text>
+            <ActionButton
+              label="Reintentar"
+              variant="accent"
+              onPress={() => loadHistory(activeEvent.id)}
+            />
+          </View>
+        ) : shown.length === 0 ? (
           <Text style={styles.emptyList}>
             Aún no hay boletos escaneados en este evento.
           </Text>
@@ -101,9 +181,15 @@ export default function HistoryScreen({ navigation }: Props) {
           shown.map(record => <HistoryItem key={record.id} record={record} />)
         )}
 
-        {history.length > visible ? (
+        {info.loadingMore ? (
+          <ActivityIndicator color={colors.primary} style={styles.loading} />
+        ) : canLoadMore ? (
           <Pressable
-            onPress={() => setVisible(current => current + PAGE)}
+            onPress={() =>
+              remote
+                ? loadMoreHistory(activeEvent.id)
+                : setVisible(current => current + PAGE)
+            }
             accessibilityRole="button"
             hitSlop={8}
             style={styles.more}
@@ -112,15 +198,21 @@ export default function HistoryScreen({ navigation }: Props) {
             <Text style={styles.moreText}>Cargar accesos anteriores</Text>
           </Pressable>
         ) : null}
+
+        {info.error && history.length > 0 ? (
+          <Text style={styles.inlineError}>{info.error}</Text>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value }: { label: string; value: number | null }) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{formatCount(value)}</Text>
+      <Text style={styles.statValue}>
+        {value === null ? '—' : formatCount(value)}
+      </Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
@@ -263,6 +355,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: colors.textMuted,
+  },
+  loading: {
+    paddingVertical: spacing.lg,
+  },
+  errorBox: {
+    gap: spacing.md,
+  },
+  inlineError: {
+    ...typography.meta,
+    color: colors.error,
+    textAlign: 'center',
   },
   emptyList: {
     ...typography.body,

@@ -12,13 +12,15 @@ export type AssignedEvent = {
   venue: string;
   /** Fecha y hora de inicio, en milisegundos */
   startsAt: number;
-  /** Puerta o acceso que le toca al personal: "Puerta 1" */
-  gate: string;
+  /** Fin del evento (el backend no acepta accesos después) */
+  endsAt?: number;
+  /** Puerta o acceso que le toca al personal: "Puerta 1" (si se conoce) */
+  gate?: string;
   imageUrl: string | null;
-  /** Boletos vendidos (válidos o ya usados) */
-  sold: number;
-  /** Entradas que ya ingresaron */
-  used: number;
+  /** Boletos vendidos (válidos o ya usados); null mientras no se consultan */
+  sold: number | null;
+  /** Entradas que ya ingresaron; null mientras no se consultan */
+  used: number | null;
 };
 
 export type TicketStatus = 'valid' | 'used' | 'cancelled';
@@ -44,6 +46,8 @@ export type Ticket = {
  * - cancelled: el boleto fue cancelado (por ejemplo, por devolución).
  * - not_found: el código no corresponde a ningún boleto.
  * - wrong_event: el boleto es de otro evento.
+ * - denied: el servidor rechazó el acceso por otro motivo (el evento aún no
+ *   abre, ya terminó, el pedido no está pagado, falta de permisos…).
  * - offline: no hubo respuesta del servidor; no se confirma el acceso (CK-07).
  */
 export type ScanOutcome =
@@ -52,6 +56,7 @@ export type ScanOutcome =
   | 'cancelled'
   | 'not_found'
   | 'wrong_event'
+  | 'denied'
   | 'offline';
 
 /** Un escaneo registrado en el historial. */
@@ -70,4 +75,8 @@ export type ScanRecord = {
   firstUsedBy?: string;
   /** Para "Evento incorrecto": a qué evento pertenece */
   otherEventName?: string;
+  /** Explicación del rechazo (por ejemplo, "El evento aún no abre") */
+  detail?: string;
+  /** Texto leído del QR, para reintentar si no hubo respuesta */
+  scannedValue?: string;
 };

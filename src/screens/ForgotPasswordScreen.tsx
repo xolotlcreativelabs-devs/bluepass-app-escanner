@@ -10,6 +10,7 @@ import FormAlert from '../components/auth/FormAlert';
 import { authStyles } from '../components/auth/authStyles';
 import TextField from '../components/TextField';
 import type { RootStackParamList } from '../navigation/types';
+import { errorMessage } from '../services/apiClient';
 import { requestPasswordReset } from '../services/authService';
 import { colors, fonts, spacing, typography } from '../theme';
 import { isValidEmail } from '../utils/validation';
@@ -38,9 +39,14 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
     }
     setError(undefined);
     setLoading(true);
-    await requestPasswordReset(email.trim());
-    setLoading(false);
-    setSentTo(email.trim());
+    try {
+      await requestPasswordReset(email.trim());
+      setSentTo(email.trim());
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

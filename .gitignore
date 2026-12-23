@@ -72,3 +72,6 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Variables locales (configuración de Firebase y de la API). Ver .env.example
+.env

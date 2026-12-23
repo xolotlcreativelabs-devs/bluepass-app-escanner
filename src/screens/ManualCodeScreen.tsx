@@ -14,13 +14,16 @@ import { vibrateFor } from '../utils/feedback';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CodigoManual'>;
 
+/** Con el backend, el código del boleto es el texto del QR: 64 caracteres. */
+const QR_TEXT_PATTERN = /^[a-f0-9]{64}$/;
+
 /**
  * Código manual: para cuando el QR está dañado o la pantalla del cliente
  * no se puede leer. Se escribe el ID de entrada que aparece en el boleto.
  */
 export default function ManualCodeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { activeEvent, validate } = useScanner();
+  const { remote, activeEvent, validate } = useScanner();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -29,12 +32,20 @@ export default function ManualCodeScreen({ navigation }: Props) {
     if (loading) {
       return;
     }
-    const clean = normalizeCode(code);
+    const clean = remote
+      ? code.replace(/\s+/g, '').toLowerCase()
+      : normalizeCode(code);
     if (!clean) {
-      setError('Escribe el ID de entrada.');
+      setError('Escribe el código del boleto.');
       return;
     }
-    if (!MANUAL_CODE_PATTERN.test(clean)) {
+    if (remote && !QR_TEXT_PATTERN.test(clean)) {
+      setError(
+        `El código debe tener 64 letras (a-f) y números; escribiste ${clean.length}.`,
+      );
+      return;
+    }
+    if (!remote && !MANUAL_CODE_PATTERN.test(clean)) {
       setError('Usa solo letras, números y guiones. Ejemplo: TKT-8891-A12');
       return;
     }
@@ -92,18 +103,20 @@ export default function ManualCodeScreen({ navigation }: Props) {
         </View>
 
         <Text style={styles.text}>
-          Escribe el ID de entrada que aparece debajo del código QR del boleto.
+          {remote
+            ? 'Escribe el código que aparece debajo del QR del boleto, sin espacios.'
+            : 'Escribe el ID de entrada que aparece debajo del código QR del boleto.'}
         </Text>
 
         <TextField
-          label="ID de entrada"
+          label={remote ? 'Código del boleto' : 'ID de entrada'}
           value={code}
           onChangeText={value => {
             setCode(value);
             setError(undefined);
           }}
-          placeholder="TKT-8891-A12"
-          autoCapitalize="characters"
+          placeholder={remote ? '64 letras y números' : 'TKT-8891-A12'}
+          autoCapitalize={remote ? 'none' : 'characters'}
           autoCorrect={false}
           autoFocus
           returnKeyType="go"
